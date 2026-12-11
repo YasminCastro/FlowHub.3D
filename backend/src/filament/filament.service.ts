@@ -285,6 +285,12 @@ export class FilamentService {
     } else if (data.spoolLevel && data.spoolLevel !== 'FINISHED') {
       updateData.finishedAt = null;
     }
+    // Mesma regra para "não vou repor": marcar de novo mantém a data.
+    if (data.skipRestock === true && !current.skipRestockAt) {
+      updateData.skipRestockAt = new Date();
+    } else if (data.skipRestock === false) {
+      updateData.skipRestockAt = null;
+    }
     if (notes?.trim()) {
       updateData.notes = { create: { content: notes.trim() } };
     }
@@ -333,6 +339,9 @@ export class FilamentService {
         // Rolo novo: carretel cheio.
         spoolLevel: 'FULL',
         finishedAt: null,
+        // Comprou de novo: a decisão de não repor deixou de valer.
+        skipRestock: false,
+        skipRestockAt: null,
       },
       omit: { userId: true },
       include: detailInclude,

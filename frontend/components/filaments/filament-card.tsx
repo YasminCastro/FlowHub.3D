@@ -29,7 +29,7 @@ export type FilamentCardData = Pick<
   | "availability"
   | "isOutlet"
   | "purchaseCount"
-> & { id?: string };
+> & { id?: string; skipRestock?: boolean };
 
 export function formatMonthYear(iso: string) {
   return new Date(iso).toLocaleDateString("pt-BR", {
@@ -116,7 +116,11 @@ export function FilamentCard({ filament, href, className }: FilamentCardProps) {
         <span className="text-[12.5px] tabular-nums text-muted-foreground">
           {price ? formatPricePerKg(price) : "sem preço"}
         </span>
-        {isFinished && isSoldOut ? (
+        {isFinished && filament.skipRestock ? (
+          <span className="text-[11.5px] text-muted-foreground/70">
+            não vou repor
+          </span>
+        ) : isFinished && isSoldOut ? (
           <span className="text-[11.5px] text-muted-foreground/70">
             sem estoque na marca
           </span>

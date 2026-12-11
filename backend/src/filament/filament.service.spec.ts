@@ -46,6 +46,7 @@ describe('FilamentService', () => {
     purchaseCount: 3,
     lastPurchasedAt: new Date('2026-06-11T12:00:00.000Z'),
     finishedAt: null,
+    skipRestockAt: null,
     notes: [],
   };
   const input: FilamentDto = {
@@ -270,6 +271,54 @@ describe('FilamentService', () => {
       expect(call.data).not.toHaveProperty('finishedAt');
     });
 
+    it('marca "não vou repor" com a data de agora', async () => {
+      prisma.filament.findFirst.mockResolvedValue(filament);
+      prisma.filament.update.mockResolvedValue(filament);
+
+      await service.updateFilament(filamentId, userId, { skipRestock: true });
+
+      const call = prisma.filament.update.mock.calls[0][0] as {
+        data: { skipRestock: boolean; skipRestockAt: Date };
+      };
+      expect(call.data.skipRestock).toBe(true);
+      expect(call.data.skipRestockAt).toBeInstanceOf(Date);
+    });
+
+    it('marcar "não vou repor" de novo não muda a data', async () => {
+      prisma.filament.findFirst.mockResolvedValue({
+        ...filament,
+        skipRestock: true,
+        skipRestockAt: new Date('2026-07-01'),
+      });
+      prisma.filament.update.mockResolvedValue(filament);
+
+      await service.updateFilament(filamentId, userId, { skipRestock: true });
+
+      const call = prisma.filament.update.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      };
+      expect(call.data).not.toHaveProperty('skipRestockAt');
+    });
+
+    it('desmarcar "não vou repor" limpa a data', async () => {
+      prisma.filament.findFirst.mockResolvedValue({
+        ...filament,
+        skipRestock: true,
+        skipRestockAt: new Date('2026-07-01'),
+      });
+      prisma.filament.update.mockResolvedValue(filament);
+
+      await service.updateFilament(filamentId, userId, { skipRestock: false });
+
+      const call = prisma.filament.update.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      };
+      expect(call.data).toMatchObject({
+        skipRestock: false,
+        skipRestockAt: null,
+      });
+    });
+
     it('limpar a nota limpa o comentário dela', async () => {
       prisma.filament.findFirst.mockResolvedValue(filament);
       prisma.filament.update.mockResolvedValue(filament);
@@ -323,6 +372,8 @@ describe('FilamentService', () => {
             availability: 'AVAILABLE',
             spoolLevel: 'FULL',
             finishedAt: null,
+            skipRestock: false,
+            skipRestockAt: null,
           },
         }),
       );

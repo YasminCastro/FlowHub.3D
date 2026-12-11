@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  BellOff,
   BookOpen,
   Check,
   Clock,
@@ -40,6 +41,7 @@ import {
   Filament,
   filamentSwatchBackground,
   listFilaments,
+  updateFilament,
 } from "@/lib/api/filament";
 import {
   CostContext,
@@ -74,7 +76,10 @@ const RANGES: {
 
 const DAY_MS = 86_400_000;
 const RECENT_ITEMS = 4;
-const ALERT_LIMIT = 5;
+// Múltiplo de 3, para a grade de 3 colunas fechar sem buraco.
+const ALERT_LIMIT = 6;
+// Quanto tempo o aviso com "Desfazer" fica na tela.
+const UNDO_TIMEOUT_MS = 6000;
 
 // Esgotado (acabou ou fora de linha) vem antes de acabando.
 const WARNING_COLOR = "#d9b45e";
@@ -212,9 +217,11 @@ function chartData(
   return buckets;
 }
 
+// "Não vou repor" tira o filamento dos alertas.
 function getAlerts(filaments: Filament[]) {
   return filaments
     .flatMap((filament) => {
+      if (filament.skipRestock) return [];
       if (filament.spoolLevel === "FINISHED") {
         return [{ filament, label: "acabou", color: FAILURE_COLOR, rank: 0 }];
       }
@@ -552,6 +559,41 @@ export default function DashboardPage() {
   const [filaments, setFilaments] = useState<Filament[] | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
   const [range, setRange] = useState<Range>("30d");
+  // Último "não vou repor" marcado no painel, para o aviso com Desfazer.
+  const [skipped, setSkipped] = useState<{
+    filament: Filament;
+    error?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!skipped) return;
+    const timer = setTimeout(() => setSkipped(null), UNDO_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [skipped]);
+
+  function replaceFilament(updated: Filament) {
+    setFilaments(
+      (list) => list?.map((f) => (f.id === updated.id ? updated : f)) ?? list,
+    );
+  }
+
+  // Otimista: o card sai na hora e volta se a API falhar.
+  async function setSkipRestock(filament: Filament, skipRestock: boolean) {
+    replaceFilament({ ...filament, skipRestock });
+    setSkipped(skipRestock ? { filament } : null);
+    try {
+      replaceFilament(await updateFilament(filament.id, { skipRestock }));
+    } catch (err) {
+      replaceFilament(filament);
+      setSkipped({
+        filament,
+        error:
+          err instanceof ApiError
+            ? err.message
+            : "Não foi possível atualizar o filamento.",
+      });
+    }
+  }
 
   useEffect(() => {
     let ignore = false;
@@ -672,6 +714,9 @@ export default function DashboardPage() {
     .slice(0, RECENT_ITEMS);
 
   const alerts = getAlerts(filaments);
+  const skippedCount = filaments.filter(
+    (f) => f.skipRestock && f.spoolLevel !== "FULL",
+  ).length;
   const printerNames = costs.printers.map((p) => p.name).join(" · ");
 
   return (
@@ -775,67 +820,96 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4.5">
-          <div className="flex flex-col gap-2.25">
-            <div className="flex items-center gap-1.75">
+          <div className="flex flex-1 flex-col gap-2.75">
+            <div className="flex items-baseline gap-2.5">
               <SectionLabel>Alertas de filamento</SectionLabel>
               {alerts.length > 0 && (
-                <span className="rounded-full border border-border px-1.75 text-[9.5px] text-muted-foreground tabular-nums">
+                <span className="rounded-full bg-secondary px-1.75 py-0.5 text-[10px] leading-none text-muted-foreground tabular-nums">
                   {alerts.length}
                 </span>
               )}
+              <Link
+                href="/dashboard/filamentos"
+                className="ml-auto inline-flex items-center gap-1 text-xs text-brand hover:underline"
+              >
+                {alerts.length > ALERT_LIMIT
+                  ? `Mais ${alerts.length - ALERT_LIMIT} em Filamentos`
+                  : "Ver filamentos"}{" "}
+                <ArrowRight className="size-3" aria-hidden="true" />
+              </Link>
             </div>
+
             {alerts.length === 0 ? (
-              <p className="py-2.75 text-[12.5px] text-muted-foreground">
-                Todos os rolos com material. Nada para repor.
-              </p>
+              <div className="rounded-md bg-card shadow-sm">
+                <div className="flex items-center gap-3 px-3.5 py-4">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand/14 text-brand">
+                    <Check className="size-4" strokeWidth={2.5} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-heading text-[13.5px] leading-tight font-medium">
+                      Tudo abastecido
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                      {skippedCount > 0
+                        ? `Nada para repor. ${skippedCount} ${skippedCount === 1 ? "marcado" : "marcados"} como não vou repor.`
+                        : "Todos os rolos com material. Nada para repor."}
+                    </p>
+                  </div>
+                </div>
+              </div>
             ) : (
-              <ul className="flex flex-col">
+              <div className="grid flex-1 auto-rows-fr grid-cols-3 gap-2.5">
                 {alerts
                   .slice(0, ALERT_LIMIT)
                   .map(({ filament, label, color }) => (
-                    <li key={filament.id}>
+                    // O botão fica fora do link: não dá para aninhar um
+                    // botão dentro de um <a>.
+                    <div
+                      key={filament.id}
+                      className="group relative flex min-w-0 rounded-md transition-transform duration-200 hover:-translate-y-0.75 has-focus-visible:-translate-y-0.75"
+                    >
                       <Link
                         href={`/dashboard/filamentos/${filament.id}`}
-                        className="grid grid-cols-[auto_1fr_auto] items-center gap-4 border-b border-border/50 py-2.75 transition-colors hover:bg-foreground/4"
+                        className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-md bg-card shadow-sm transition-shadow duration-200 group-hover:shadow-[0_0_0_1px_var(--color-brand-700),0_10px_26px_rgba(0,0,0,0.5)] focus-visible:outline-2 focus-visible:outline-brand"
                       >
-                        <span
-                          aria-hidden="true"
-                          className="size-2.5 rounded-full shadow-[inset_0_0_0_1px_rgba(233,233,237,0.3)]"
+                        <div
+                          className="relative min-h-10 flex-1"
                           style={{
                             background: filamentSwatchBackground(
                               filament.colors,
-                              true,
                             ),
                           }}
-                        />
-                        <span className="min-w-0">
-                          <span className="block truncate text-[12.5px]">
+                        >
+                          <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-background/85 px-1.5 py-0.75 text-[9.5px] leading-none font-medium backdrop-blur-sm">
+                            <span
+                              aria-hidden="true"
+                              className="size-1.25 rounded-full"
+                              style={{ backgroundColor: color }}
+                            />
+                            <span style={{ color }}>{label}</span>
+                          </span>
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-0.5 px-2.25 py-2">
+                          <span className="truncate font-heading text-[12.5px] leading-tight font-medium">
                             {filament.colorName}
                           </span>
-                          <span className="block truncate text-[10.5px] text-muted-foreground">
+                          <span className="truncate text-[10.5px] text-muted-foreground">
                             {filament.type} · {filament.brand.name}
                           </span>
-                        </span>
-                        <span
-                          className="text-[10px] tracking-[0.06em] uppercase"
-                          style={{ color }}
-                        >
-                          {label}
-                        </span>
+                        </div>
                       </Link>
-                    </li>
+                      <button
+                        type="button"
+                        onClick={() => setSkipRestock(filament, true)}
+                        aria-label={`Não vou repor ${filament.colorName}`}
+                        title="Não vou repor"
+                        className="absolute top-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-background/85 text-muted-foreground opacity-0 backdrop-blur-sm transition-[opacity,color] group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand"
+                      >
+                        <BellOff className="size-3" aria-hidden="true" />
+                      </button>
+                    </div>
                   ))}
-                {alerts.length > ALERT_LIMIT && (
-                  <li>
-                    <Link
-                      href="/dashboard/filamentos"
-                      className="block pt-2 text-xs text-brand hover:underline"
-                    >
-                      Mais {alerts.length - ALERT_LIMIT} em Filamentos
-                    </Link>
-                  </li>
-                )}
-              </ul>
+              </div>
             )}
           </div>
         </div>
@@ -847,6 +921,38 @@ export default function DashboardPage() {
         now={now}
         firstPrintedAt={firstPrintedAt}
       />
+
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed right-6 bottom-6 z-50"
+      >
+        {skipped && (
+          <div className="pointer-events-auto flex items-center gap-3 rounded-md border border-border bg-popover py-2 pr-2 pl-3.5 text-[12.5px] shadow-[0_10px_26px_rgba(0,0,0,0.5)]">
+            {skipped.error ? (
+              <span className="text-destructive">{skipped.error}</span>
+            ) : (
+              <>
+                <span>
+                  <span className="font-medium">
+                    {skipped.filament.colorName}
+                  </span>{" "}
+                  <span className="text-muted-foreground">
+                    saiu dos alertas
+                  </span>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSkipRestock(skipped.filament, false)}
+                >
+                  Desfazer
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
+  Bell,
+  BellOff,
   ChevronRight,
   Pencil,
   Plus,
@@ -65,9 +67,8 @@ export default function FilamentDetailPage() {
   const router = useRouter();
   // ?recomprar=1: veio do botão Recomprar do card, abre direto a compra.
   const recomprar = useSearchParams().get("recomprar");
-  const { filament, setFilament, isLoading, loadError, isNotFound } = useFilament(
-    params.id,
-  );
+  const { filament, setFilament, isLoading, loadError, isNotFound } =
+    useFilament(params.id);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isRebuyDialogOpen, setIsRebuyDialogOpen] = useState(recomprar === "1");
   const [isAddingNote, setIsAddingNote] = useState(false);
@@ -278,6 +279,9 @@ export default function FilamentDetailPage() {
             >
               {FILAMENT_AVAILABILITY_LABELS[filament.availability]} na marca
             </Badge>
+            {filament.skipRestock && (
+              <Badge variant="secondary">Não vou repor</Badge>
+            )}
             <span className="text-[11.5px] tabular-nums text-muted-foreground/70">
               {filament.colors.join(" · ")}
             </span>
@@ -288,6 +292,27 @@ export default function FilamentDetailPage() {
           <p className="text-sm text-muted-foreground">{subtitle}</p>
         </div>
         <div className="ml-auto flex items-center gap-2">
+          {filament.skipRestock ? (
+            <Button
+              variant="outline"
+              disabled={isSaving}
+              onClick={() => applyUpdate({ skipRestock: false })}
+            >
+              <Bell />
+              Voltar aos alertas
+            </Button>
+          ) : (
+            filament.spoolLevel !== "FULL" && (
+              <Button
+                variant="outline"
+                disabled={isSaving}
+                onClick={() => applyUpdate({ skipRestock: true })}
+              >
+                <BellOff />
+                Não vou repor
+              </Button>
+            )
+          )}
           {filament.availability === "AVAILABLE" && (
             <Button onClick={() => setIsRebuyDialogOpen(true)}>
               <RefreshCw />
@@ -391,6 +416,15 @@ export default function FilamentDetailPage() {
                 Acabou em {formatDatePtBR(filament.finishedAt)}.
                 {filament.availability === "AVAILABLE" &&
                   " Recomprar marca o carretel como cheio de novo."}
+              </p>
+            )}
+            {filament.skipRestock && (
+              <p className="text-[12.5px] text-muted-foreground">
+                Marcado como não vou repor
+                {filament.skipRestockAt &&
+                  ` em ${formatDatePtBR(filament.skipRestockAt)}`}
+                . Fica fora dos alertas do painel até você recomprar ou voltar
+                aos alertas.
               </p>
             )}
           </section>

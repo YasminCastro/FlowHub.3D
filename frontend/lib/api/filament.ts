@@ -73,6 +73,9 @@ export type Filament = {
   spoolLevel: SpoolLevel;
   // Quando o carretel foi marcado como acabado; null nos outros níveis.
   finishedAt: string | null;
+  // "Não vou repor": fica fora dos alertas do painel. Recomprar desfaz.
+  skipRestock: boolean;
+  skipRestockAt: string | null;
   rating: number | null;
   ratingComment: string | null;
   // Configurações do fabricante (°C): faixa do bico e da mesa.
@@ -112,6 +115,8 @@ export type FilamentInput = {
 export type FilamentUpdateInput = Partial<Omit<FilamentInput, "notes">> & {
   // Ao marcar FINISHED o servidor guarda a data em que acabou.
   spoolLevel?: SpoolLevel;
+  // Ao marcar, o servidor guarda a data.
+  skipRestock?: boolean;
 };
 
 export type FilamentPurchaseInput = {

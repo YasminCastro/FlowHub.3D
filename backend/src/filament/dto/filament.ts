@@ -145,6 +145,11 @@ export class UpdateFilamentDto extends PartialType(FilamentDto) {
   @IsOptional()
   @IsEnum(SpoolLevel)
   spoolLevel?: SpoolLevel;
+
+  // "Não vou repor": tira o filamento dos alertas. O servidor guarda a data.
+  @IsOptional()
+  @IsBoolean()
+  skipRestock?: boolean;
 }
 
 // Mais uma compra do mesmo filamento.

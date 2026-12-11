@@ -199,6 +199,11 @@ model Filament {
   spoolLevel       SpoolLevel           @default(FULL)
   // Quando o carretel foi marcado como FINISHED; null nos outros níveis.
   finishedAt       DateTime?
+  // Acabou (ou está acabando), mas não vai ser comprado de novo: sai dos
+  // alertas de reposição. Uma compra nova desfaz.
+  skipRestock      Boolean              @default(false)
+  // Quando foi marcado como "não vou repor"; null quando não está marcado.
+  skipRestockAt    DateTime?
   rating           Int?
   ratingComment    String?
   // Configurações do fabricante (°C): faixa recomendada do bico e da mesa.
