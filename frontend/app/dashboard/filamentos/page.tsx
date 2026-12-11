@@ -66,13 +66,15 @@ const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "finished", label: "Acabaram" },
 ];
 
-type SortKey = "name" | "price" | "rating" | "recent";
+type SortKey = "name" | "price" | "rating" | "recent" | "fullest" | "emptiest";
 
 const SORT_LABELS: Record<SortKey, string> = {
   name: "Nome da cor",
   price: "Menor preço por kg",
   rating: "Melhor nota",
   recent: "Compra mais recente",
+  fullest: "Mais cheio",
+  emptiest: "Mais vazio",
 };
 
 const SORT_CAPTIONS: Record<SortKey, string> = {
@@ -80,6 +82,8 @@ const SORT_CAPTIONS: Record<SortKey, string> = {
   price: "ordenado por preço",
   rating: "ordenado por nota",
   recent: "ordenado pela última compra",
+  fullest: "do mais cheio para o mais vazio",
+  emptiest: "do mais vazio para o mais cheio",
 };
 
 type ViewMode = "grid" | "list";
@@ -126,6 +130,14 @@ function compareRows(a: FilamentRow, b: FilamentRow, key: SortKey) {
         (b.filament.lastPurchasedAt ?? "").localeCompare(
           a.filament.lastPurchasedAt ?? "",
         ) || byName
+      );
+    case "fullest":
+      return (
+        getSpoolPercent(b.filament) - getSpoolPercent(a.filament) || byName
+      );
+    case "emptiest":
+      return (
+        getSpoolPercent(a.filament) - getSpoolPercent(b.filament) || byName
       );
     default:
       return byName;
