@@ -192,6 +192,12 @@ export class PrintRecordDto {
   @IsString()
   @MaxLength(PRINT_TEXT_MAX_LENGTH)
   changeSummary?: string | null;
+
+  // Desconta as gramas de cada filamento do carretel. Só na criação: editar
+  // um registro não mexe no carretel de novo.
+  @IsOptional()
+  @IsBoolean()
+  deductFilament?: boolean;
 }
 
 // Novo registro dentro de uma peça que já existe.

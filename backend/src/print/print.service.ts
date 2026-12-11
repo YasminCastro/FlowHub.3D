@@ -24,6 +24,7 @@ import {
 import { PrintPhotoStorage, printPhotoUrl } from './print-photo-storage.js';
 import { detectImageExtension } from '../journal/journal-photo-storage.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { spoolLevelFromPercent, spoolPercentAfter } from '../filament/spool.js';
 
 const recordInclude = {
   filaments: {
@@ -495,6 +496,54 @@ export class PrintService {
     };
   }
 
+  // Desconta o que a impressão gastou do carretel de cada filamento. É uma
+  // previsão (as gramas do fatiador): o usuário ajusta à mão se não bater.
+  // Filamento excluído (sem id) fica de fora.
+  async deductFilamentUsage(
+    userId: string,
+    usages: { filamentId?: string | null; grams: number }[],
+  ) {
+    const totals = new Map<string, number>();
+    for (const { filamentId, grams } of usages) {
+      if (filamentId && grams > 0) {
+        totals.set(filamentId, (totals.get(filamentId) ?? 0) + grams);
+      }
+    }
+    if (!totals.size) return;
+
+    const filaments = await this.prisma.filament.findMany({
+      where: { id: { in: [...totals.keys()] }, userId },
+      select: {
+        id: true,
+        spoolPercent: true,
+        spoolWeightGrams: true,
+        finishedAt: true,
+      },
+    });
+    await this.prisma.$transaction(
+      filaments.map((filament) => {
+        const spoolPercent = spoolPercentAfter(
+          filament.spoolPercent,
+          totals.get(filament.id)!,
+          filament.spoolWeightGrams,
+        );
+        const spoolLevel = spoolLevelFromPercent(spoolPercent);
+        return this.prisma.filament.update({
+          where: { id: filament.id },
+          data: {
+            spoolPercent,
+            spoolLevel,
+            finishedAt:
+              spoolLevel === 'FINISHED'
+                ? (filament.finishedAt ?? new Date())
+                : null,
+          },
+          select: { id: true },
+        });
+      }),
+    );
+  }
+
   async createItem(userId: string, data: PrintItemDto) {
     if (data.firstRecord.outcome !== 'SUCCESS') {
       throw new BadRequestException(
@@ -522,6 +571,10 @@ export class PrintService {
         include: itemInclude,
       }),
     );
+
+    if (data.firstRecord.deductFilament) {
+      await this.deductFilamentUsage(userId, firstRecord.filaments.create);
+    }
 
     return {
       message: 'Impressão criada com sucesso',
@@ -721,6 +774,10 @@ export class PrintService {
         select: { id: true },
       }),
     ]);
+
+    if (data.deductFilament) {
+      await this.deductFilamentUsage(userId, record.filaments.create);
+    }
 
     return {
       message: 'Registro adicionado com sucesso',

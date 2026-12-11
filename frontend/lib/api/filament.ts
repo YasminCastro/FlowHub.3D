@@ -43,6 +43,39 @@ export const SPOOL_LEVEL_LABELS: Record<SpoolLevel, string> = {
   FINISHED: "Acabou",
 };
 
+// Até essa % o carretel conta como acabando (mesma regra do servidor).
+export const SPOOL_LOW_MAX_PERCENT = 25;
+
+export function spoolLevelFromPercent(percent: number): SpoolLevel {
+  if (percent <= 0) return "FINISHED";
+  return percent <= SPOOL_LOW_MAX_PERCENT ? "LOW" : "FULL";
+}
+
+// Quanto sobra no carretel depois de gastar essas gramas (mesma conta do
+// servidor).
+export function spoolPercentAfter(
+  percent: number,
+  grams: number,
+  spoolWeightGrams: number,
+) {
+  if (spoolWeightGrams <= 0) return percent;
+  const left = percent - (grams / spoolWeightGrams) * 100;
+  return Math.max(0, Math.round(left * 100) / 100);
+}
+
+// % aproximada quando só se conhece o nível.
+const SPOOL_LEVEL_PERCENT: Record<SpoolLevel, number> = {
+  FULL: 100,
+  LOW: 20,
+  FINISHED: 0,
+};
+
+export function getSpoolPercent(
+  filament: Pick<Filament, "spoolLevel"> & { spoolPercent?: number },
+) {
+  return filament.spoolPercent ?? SPOOL_LEVEL_PERCENT[filament.spoolLevel];
+}
+
 export type FilamentNote = {
   id: string;
   content: string;
@@ -71,6 +104,9 @@ export type Filament = {
   // Comprado no outlet: em geral troca de cor, um rolo bem específico.
   isOutlet: boolean;
   spoolLevel: SpoolLevel;
+  // Quanto ainda tem no carretel, mais ou menos, em % (0 a 100). O nível
+  // acompanha: 0 acabou, até 25 acabando, acima disso cheio.
+  spoolPercent: number;
   // Quando o carretel foi marcado como acabado; null nos outros níveis.
   finishedAt: string | null;
   // "Não vou repor": fica fora dos alertas do painel. Recomprar desfaz.
@@ -115,6 +151,8 @@ export type FilamentInput = {
 export type FilamentUpdateInput = Partial<Omit<FilamentInput, "notes">> & {
   // Ao marcar FINISHED o servidor guarda a data em que acabou.
   spoolLevel?: SpoolLevel;
+  // Quando vem, o servidor deriva o nível dela.
+  spoolPercent?: number;
   // Ao marcar, o servidor guarda a data.
   skipRestock?: boolean;
 };

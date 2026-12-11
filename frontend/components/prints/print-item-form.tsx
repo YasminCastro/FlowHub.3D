@@ -19,6 +19,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { DeductFilamentToggle } from "@/components/prints/deduct-filament-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -465,6 +466,7 @@ function PrintItemFormContent({
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [deductFilament, setDeductFilament] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { costs, loadError: costsError } = useCostContext();
   const printers = costs?.printers ?? [];
@@ -607,6 +609,7 @@ function PrintItemFormContent({
             failureReason: null,
             note: draft.note.trim() || null,
             changeSummary: "Primeira impressão",
+            deductFilament,
           },
         },
         photos.map((photo) => photo.file),
@@ -898,6 +901,12 @@ function PrintItemFormContent({
             <FilamentUsageFields
               value={draft.usages}
               onChange={(next) => set("usages", next)}
+              filaments={filaments}
+            />
+            <DeductFilamentToggle
+              checked={deductFilament}
+              onCheckedChange={setDeductFilament}
+              usages={usages}
               filaments={filaments}
             />
           </div>

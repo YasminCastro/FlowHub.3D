@@ -146,6 +146,13 @@ export class UpdateFilamentDto extends PartialType(FilamentDto) {
   @IsEnum(SpoolLevel)
   spoolLevel?: SpoolLevel;
 
+  // Quanto ainda tem no carretel, em %. Quando vem, define o spoolLevel.
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  spoolPercent?: number;
+
   // "Não vou repor": tira o filamento dos alertas. O servidor guarda a data.
   @IsOptional()
   @IsBoolean()

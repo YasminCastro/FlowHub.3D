@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { DeductFilamentToggle } from "@/components/prints/deduct-filament-toggle";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -219,6 +220,7 @@ function RecordForm({
     editedFailure ? minutesToDuration(base.totalMinutes) : EMPTY_DURATION,
   );
   const [createJournalEntry, setCreateJournalEntry] = useState(true);
+  const [deductFilament, setDeductFilament] = useState(true);
   const [note, setNote] = useState(isEditing ? (base.note ?? "") : "");
   const [makeDefault, setMakeDefault] = useState(false);
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
@@ -371,6 +373,7 @@ function RecordForm({
       failureReason: isFailure ? failureReason : null,
       note: note.trim() || null,
       changeSummary: isFailure ? null : changeSummary,
+      deductFilament: !isEditing && deductFilament,
     };
     setIsSaving(true);
     try {
@@ -516,6 +519,14 @@ function RecordForm({
             showPrice={false}
             stacked
           />
+          {!isEditing && (
+            <DeductFilamentToggle
+              checked={deductFilament}
+              onCheckedChange={setDeductFilament}
+              usages={recordUsages}
+              filaments={filaments}
+            />
+          )}
         </div>
 
         <div className="flex flex-col gap-2">

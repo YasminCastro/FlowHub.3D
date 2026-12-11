@@ -197,6 +197,10 @@ model Filament {
   // Comprado no outlet: em geral troca de cor, um rolo bem específico.
   isOutlet         Boolean              @default(false)
   spoolLevel       SpoolLevel           @default(FULL)
+  // Quanto ainda tem no carretel, mais ou menos, em % (0 a 100). Marcado à
+  // mão ou descontado pelas impressões; o spoolLevel acompanha: 0 acabou, até
+  // 25 acabando, acima disso cheio.
+  spoolPercent     Float                @default(100)
   // Quando o carretel foi marcado como FINISHED; null nos outros níveis.
   finishedAt       DateTime?
   // Acabou (ou está acabando), mas não vai ser comprado de novo: sai dos

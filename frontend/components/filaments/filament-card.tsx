@@ -4,13 +4,13 @@ import { CircleX, Store } from "lucide-react";
 
 import { FilamentRatingBadge } from "@/components/filaments/filament-rating";
 import { FilamentSwatch } from "@/components/filaments/filament-swatch";
-import { SpoolLevelMeter } from "@/components/filaments/spool-level";
+import { SpoolPercentBar } from "@/components/filaments/spool-level";
 import {
   Filament,
   formatPricePerKg,
   formatSpoolWeight,
-  SPOOL_LEVEL_LABELS,
   getPricePerKg,
+  getSpoolPercent,
 } from "@/lib/api/filament";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +29,7 @@ export type FilamentCardData = Pick<
   | "availability"
   | "isOutlet"
   | "purchaseCount"
-> & { id?: string; skipRestock?: boolean };
+> & { id?: string; skipRestock?: boolean; spoolPercent?: number };
 
 export function formatMonthYear(iso: string) {
   return new Date(iso).toLocaleDateString("pt-BR", {
@@ -57,6 +57,7 @@ export function FilamentCard({ filament, href, className }: FilamentCardProps) {
   const isFinished = filament.spoolLevel === "FINISHED";
   const isSoldOut = filament.availability === "SOLD_OUT";
   const price = getPricePerKg(filament);
+  const spoolPercent = getSpoolPercent(filament);
   const purchases = `${filament.purchaseCount} ${filament.purchaseCount === 1 ? "compra" : "compras"}`;
 
   return (
@@ -96,20 +97,23 @@ export function FilamentCard({ filament, href, className }: FilamentCardProps) {
         {filament.isOutlet && <OutletTag />}
       </div>
 
-      <div
-        className={cn(
-          "flex items-center gap-1.5 text-[11.5px]",
-          filament.spoolLevel === "LOW"
-            ? "text-brand-300"
-            : "text-muted-foreground",
-        )}
-      >
-        <SpoolLevelMeter level={filament.spoolLevel} />
-        {isFinished
-          ? filament.finishedAt
-            ? `Acabou em ${formatMonthYear(filament.finishedAt)}`
-            : "Acabou"
-          : `${SPOOL_LEVEL_LABELS[filament.spoolLevel]} · rolo de ${formatSpoolWeight(filament.spoolWeightGrams)}`}
+      <div className="flex flex-col gap-1.5">
+        <div
+          className={cn(
+            "flex items-center gap-1.5 text-[11.5px]",
+            filament.spoolLevel === "LOW"
+              ? "text-brand-300"
+              : "text-muted-foreground",
+          )}
+        >
+          {isFinished && <CircleX className="size-3.5" aria-hidden="true" />}
+          {isFinished
+            ? filament.finishedAt
+              ? `Acabou em ${formatMonthYear(filament.finishedAt)}`
+              : "Acabou"
+            : `~${Math.round(spoolPercent)}% · rolo de ${formatSpoolWeight(filament.spoolWeightGrams)}`}
+        </div>
+        {!isFinished && <SpoolPercentBar percent={spoolPercent} />}
       </div>
 
       <div className="flex items-center justify-between gap-2">

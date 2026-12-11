@@ -22,7 +22,7 @@ import { FilamentDeleteDialog } from "@/components/filaments/filament-delete-dia
 import { FilamentRatingInput } from "@/components/filaments/filament-rating";
 import { FilamentRebuyDialog } from "@/components/filaments/filament-rebuy-dialog";
 import { FilamentSwatch } from "@/components/filaments/filament-swatch";
-import { SpoolLevelPicker } from "@/components/filaments/spool-level";
+import { SpoolPercentInput } from "@/components/filaments/spool-level";
 import { NotFoundState } from "@/components/dashboard/not-found-state";
 import {
   usePageHeaderAction,
@@ -39,6 +39,7 @@ import {
   formatRating,
   formatSpoolWeight,
   getPricePerKg,
+  getSpoolPercent,
   updateFilament,
 } from "@/lib/api/filament";
 import { cn, formatBRL, formatDatePtBR } from "@/lib/utils";
@@ -394,22 +395,18 @@ export default function FilamentDetailPage() {
 
           <Separator />
 
-          {/* O consumo ainda vai ser definido; o espaço fica reservado. */}
           <section className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline gap-3">
-              <SectionLabel>Consumo</SectionLabel>
+              <SectionLabel>No carretel</SectionLabel>
               <span className="text-xs text-muted-foreground/70">
-                marcado à mão por enquanto — como está o carretel agora
+                mais ou menos quanto ainda tem — arraste para ajustar
               </span>
             </div>
-            <SpoolLevelPicker
-              value={filament.spoolLevel}
+            <SpoolPercentInput
+              value={getSpoolPercent(filament)}
+              spoolWeightGrams={filament.spoolWeightGrams}
               disabled={isSaving}
-              onChange={(spoolLevel) => {
-                if (spoolLevel !== filament.spoolLevel) {
-                  applyUpdate({ spoolLevel });
-                }
-              }}
+              onCommit={(spoolPercent) => applyUpdate({ spoolPercent })}
             />
             {isFinished && filament.finishedAt && (
               <p className="text-[12.5px] text-muted-foreground">

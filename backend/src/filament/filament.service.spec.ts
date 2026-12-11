@@ -254,6 +254,38 @@ describe('FilamentService', () => {
       expect(call.data).toMatchObject({ spoolLevel: 'LOW', finishedAt: null });
     });
 
+    it('a % define o nível do carretel', async () => {
+      prisma.filament.findFirst.mockResolvedValue(filament);
+      prisma.filament.update.mockResolvedValue(filament);
+
+      await service.updateFilament(filamentId, userId, { spoolPercent: 25 });
+      await service.updateFilament(filamentId, userId, { spoolPercent: 26 });
+      await service.updateFilament(filamentId, userId, { spoolPercent: 0 });
+
+      const data = prisma.filament.update.mock.calls.map(
+        (c) => (c[0] as { data: Record<string, unknown> }).data,
+      );
+      expect(data[0]).toMatchObject({ spoolPercent: 25, spoolLevel: 'LOW' });
+      expect(data[1]).toMatchObject({ spoolPercent: 26, spoolLevel: 'FULL' });
+      expect(data[2]).toMatchObject({
+        spoolPercent: 0,
+        spoolLevel: 'FINISHED',
+      });
+      expect(data[2].finishedAt).toBeInstanceOf(Date);
+    });
+
+    it('marcar só o nível ajusta a % aproximada', async () => {
+      prisma.filament.findFirst.mockResolvedValue(filament);
+      prisma.filament.update.mockResolvedValue(filament);
+
+      await service.updateFilament(filamentId, userId, { spoolLevel: 'LOW' });
+
+      const call = prisma.filament.update.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      };
+      expect(call.data).toMatchObject({ spoolLevel: 'LOW', spoolPercent: 20 });
+    });
+
     it('editar outros campos não mexe no nível nem na data', async () => {
       prisma.filament.findFirst.mockResolvedValue({
         ...filament,
@@ -371,6 +403,7 @@ describe('FilamentService', () => {
             lastPurchasedAt: '2026-10-01T12:00:00.000Z',
             availability: 'AVAILABLE',
             spoolLevel: 'FULL',
+            spoolPercent: 100,
             finishedAt: null,
             skipRestock: false,
             skipRestockAt: null,

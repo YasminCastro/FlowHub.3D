@@ -719,6 +719,13 @@ export class PrintQueueService {
       };
     }
 
+    // Falha de peça nova não vira registro, mas o filamento foi gasto: o
+    // desconto do carretel acontece mesmo assim (com registro, o
+    // PrintService já descontou).
+    if (!saved && record.deductFilament) {
+      await this.printService.deductFilamentUsage(userId, record.filaments);
+    }
+
     const updated = await this.prisma.printQueueEntry.update({
       where: { id: entryId },
       data: isFailure

@@ -12,6 +12,7 @@ import {
   UpdateFilamentDto,
 } from './dto/filament.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { SPOOL_LEVEL_PERCENT, spoolLevelFromPercent } from './spool.js';
 
 const brandInclude = {
   brand: { select: { id: true, name: true } },
@@ -278,11 +279,20 @@ export class FilamentService {
     if (data.rating === null) {
       updateData.ratingComment = null;
     }
+    // A % e o nível andam juntos: a % manda quando vem; só o nível vira uma
+    // % aproximada dele.
+    let spoolLevel = data.spoolLevel;
+    if (data.spoolPercent !== undefined) {
+      spoolLevel = spoolLevelFromPercent(data.spoolPercent);
+      updateData.spoolLevel = spoolLevel;
+    } else if (spoolLevel && spoolLevel !== current.spoolLevel) {
+      updateData.spoolPercent = SPOOL_LEVEL_PERCENT[spoolLevel];
+    }
     // A data de quando acabou acompanha o nível. Marcar FINISHED de novo não
     // move a data original.
-    if (data.spoolLevel === 'FINISHED' && !current.finishedAt) {
+    if (spoolLevel === 'FINISHED' && !current.finishedAt) {
       updateData.finishedAt = new Date();
-    } else if (data.spoolLevel && data.spoolLevel !== 'FINISHED') {
+    } else if (spoolLevel && spoolLevel !== 'FINISHED') {
       updateData.finishedAt = null;
     }
     // Mesma regra para "não vou repor": marcar de novo mantém a data.
@@ -338,6 +348,7 @@ export class FilamentService {
         availability: 'AVAILABLE',
         // Rolo novo: carretel cheio.
         spoolLevel: 'FULL',
+        spoolPercent: 100,
         finishedAt: null,
         // Comprou de novo: a decisão de não repor deixou de valer.
         skipRestock: false,

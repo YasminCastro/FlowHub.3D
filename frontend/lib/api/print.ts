@@ -10,6 +10,7 @@ import {
   SPOOL_LEVEL_LABELS,
   SpoolLevel,
   getMaterial,
+  getSpoolPercent,
   isInStock,
   listFilaments,
 } from "./filament";
@@ -29,8 +30,11 @@ export type PrintFilament = {
   brandName: string;
   colors: string[];
   pricePerGram: number;
-  // Marcado à mão no filamento; o consumo ainda não desconta do rolo.
   spoolLevel: SpoolLevel;
+  // Só nos filamentos da lista de escolha (não nos usos de um registro):
+  // servem para prever quanto sobra no carretel depois da impressão.
+  spoolPercent?: number;
+  spoolWeightGrams?: number;
 };
 
 // Num registro, o filamento guarda o preço e o nome do dia. Se ele foi
@@ -130,7 +134,11 @@ export type PrintItem = {
 export type PrintRecordInput = Omit<
   PrintRecord,
   "id" | "photos" | "extraItems"
-> & { extraItems?: PrintExtraItemUsage[] };
+> & {
+  extraItems?: PrintExtraItemUsage[];
+  // Só na criação: desconta as gramas do carretel de cada filamento.
+  deductFilament?: boolean;
+};
 
 export type PrintItemInput = {
   name: string;
@@ -326,6 +334,7 @@ export function toRecordPayload(input: PrintRecordInput) {
     failureReason: input.failureReason,
     note: input.note,
     changeSummary: input.changeSummary,
+    deductFilament: input.deductFilament,
   };
 }
 
@@ -514,6 +523,8 @@ export async function updatePrintRecord(
     body: JSON.stringify({
       ...toRecordPayload(input),
       changeSummary: undefined,
+      // Editar não desconta o carretel de novo.
+      deductFilament: undefined,
       makeDefault: options.makeDefault,
     }),
   })) as ItemResponse;
@@ -583,6 +594,8 @@ export function toPrintFilament(filament: Filament): PrintFilament {
     pricePerGram:
       filament.spoolWeightGrams > 0 ? paid / filament.spoolWeightGrams : 0,
     spoolLevel: filament.spoolLevel,
+    spoolPercent: getSpoolPercent(filament),
+    spoolWeightGrams: filament.spoolWeightGrams,
   };
 }
 

@@ -38,12 +38,14 @@ import {
   formatMonthYear,
 } from "@/components/filaments/filament-card";
 import { FilamentRatingBadge } from "@/components/filaments/filament-rating";
+import { SpoolPercentBar } from "@/components/filaments/spool-level";
 import { FilamentSwatch } from "@/components/filaments/filament-swatch";
 import { usePageHeaderAction } from "@/contexts/page-header-action-context";
 import { ApiError } from "@/lib/api/auth";
 import {
   FILAMENT_AVAILABILITY_LABELS,
   SPOOL_LEVEL_LABELS,
+  getSpoolPercent,
   FILAMENT_TYPES,
   Filament,
   SpoolLevel,
@@ -389,9 +391,24 @@ export default function FilamentsPage() {
                   {filament.brand.name} · {filament.type}
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
-                  {status === "FINISHED" && filament.finishedAt
-                    ? `Acabou em ${formatMonthYear(filament.finishedAt)}`
-                    : `${SPOOL_LEVEL_LABELS[status]} · ${formatSpoolWeight(filament.spoolWeightGrams)}`}
+                  {status === "FINISHED" ? (
+                    filament.finishedAt ? (
+                      `Acabou em ${formatMonthYear(filament.finishedAt)}`
+                    ) : (
+                      SPOOL_LEVEL_LABELS[status]
+                    )
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <SpoolPercentBar
+                        percent={getSpoolPercent(filament)}
+                        className="w-16"
+                      />
+                      <span className="tabular-nums">
+                        ~{Math.round(getSpoolPercent(filament))}% ·{" "}
+                        {formatSpoolWeight(filament.spoolWeightGrams)}
+                      </span>
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {price ? formatPricePerKg(price, "") : "—"}

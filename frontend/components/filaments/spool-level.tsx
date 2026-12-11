@@ -1,113 +1,142 @@
-import { CircleX } from "lucide-react";
+"use client";
 
-import { SPOOL_LEVEL_LABELS, SpoolLevel } from "@/lib/api/filament";
+import { useState } from "react";
+
+import {
+  SPOOL_LEVEL_LABELS,
+  SPOOL_LOW_MAX_PERCENT,
+  formatSpoolWeight,
+  spoolLevelFromPercent,
+} from "@/lib/api/filament";
 import { cn } from "@/lib/utils";
 
-const FILLED_SEGMENTS: Record<SpoolLevel, number> = {
-  FULL: 3,
-  LOW: 1,
-  FINISHED: 0,
-};
+function fillColor(percent: number) {
+  return percent <= SPOOL_LOW_MAX_PERCENT ? "bg-brand-300" : "bg-brand";
+}
 
-// Medidor de 3 traços: o nível é marcado à mão, então ele mostra uma
-// faixa (cheio / acabando / acabou), não uma quantidade exata.
-export function SpoolLevelMeter({
-  level,
+// Barra fina com quanto ainda tem no carretel. A % é marcada à mão, então é
+// uma estimativa, não uma pesagem.
+export function SpoolPercentBar({
+  percent,
   className,
 }: {
-  level: SpoolLevel;
+  percent: number;
   className?: string;
 }) {
-  if (level === "FINISHED") {
-    return <CircleX className={cn("size-3.5", className)} aria-hidden="true" />;
-  }
-  const filled = FILLED_SEGMENTS[level];
   return (
     <span
       aria-hidden="true"
-      className={cn("flex items-end gap-0.5", className)}
+      className={cn(
+        "block h-1.5 w-full overflow-hidden rounded-full bg-foreground/10",
+        className,
+      )}
     >
-      {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          className={cn(
-            "w-1 rounded-[1px]",
-            ["h-1.5", "h-2.5", "h-3.5"][i],
-            i < filled
-              ? level === "LOW"
-                ? "bg-brand-300"
-                : "bg-brand"
-              : "bg-foreground/15",
-          )}
-        />
-      ))}
+      <span
+        className={cn("block h-full rounded-full", fillColor(percent))}
+        style={{ width: `${percent}%` }}
+      />
     </span>
   );
 }
 
-const LEVEL_HINTS: Record<SpoolLevel, string> = {
-  FULL: "dá para qualquer peça",
-  LOW: "só peças pequenas",
-  FINISHED: "carretel vazio",
-};
+const STEP = 5;
 
-export type SpoolLevelPickerProps = {
-  value: SpoolLevel;
-  onChange: (level: SpoolLevel) => void;
+export type SpoolPercentInputProps = {
+  value: number;
+  spoolWeightGrams: number;
+  // Chamado ao soltar a barra (ou a tecla), não a cada passo do arraste.
+  onCommit: (percent: number) => void;
   disabled?: boolean;
 };
 
-export function SpoolLevelPicker({
+// Arrastar a barra marca mais ou menos quanto ainda tem no carretel.
+export function SpoolPercentInput({
   value,
-  onChange,
+  spoolWeightGrams,
+  onCommit,
   disabled,
-}: SpoolLevelPickerProps) {
+}: SpoolPercentInputProps) {
+  const [draft, setDraft] = useState(value);
+  const [prevValue, setPrevValue] = useState(value);
+  // O valor salvo mudou por fora (ex.: recompra): a barra acompanha.
+  if (value !== prevValue) {
+    setPrevValue(value);
+    setDraft(value);
+  }
+
+  const level = spoolLevelFromPercent(draft);
+  const grams = Math.round((spoolWeightGrams * draft) / 100);
+
+  function commit() {
+    if (draft !== value) onCommit(draft);
+  }
+
   return (
-    <div
-      role="radiogroup"
-      aria-label="Nível do carretel"
-      className="grid grid-cols-1 gap-2 sm:grid-cols-3"
-    >
-      {(["FULL", "LOW", "FINISHED"] as SpoolLevel[]).map((level) => {
-        const selected = value === level;
-        return (
-          <button
-            key={level}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            disabled={disabled}
-            onClick={() => onChange(level)}
-            className={cn(
-              "flex items-center gap-3 rounded-md border px-3.5 py-3 text-left transition-colors disabled:opacity-50",
-              selected
-                ? "border-brand bg-brand/10"
-                : "border-border hover:bg-foreground/5",
-            )}
-          >
-            <SpoolLevelMeter
-              level={level}
-              className={cn(
-                level === "FINISHED" &&
-                  (selected ? "text-brand" : "text-muted-foreground"),
-              )}
-            />
-            <span className="flex flex-col">
-              <span
-                className={cn(
-                  "text-sm font-medium",
-                  selected ? "text-brand" : "text-foreground",
-                )}
-              >
-                {SPOOL_LEVEL_LABELS[level]}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {LEVEL_HINTS[level]}
-              </span>
-            </span>
-          </button>
-        );
-      })}
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-heading text-2xl font-medium tabular-nums">
+          ~{Math.round(draft)}%
+        </span>
+        <span className="text-[12.5px] tabular-nums text-muted-foreground">
+          {draft > 0
+            ? `≈ ${formatSpoolWeight(grams)} de ${formatSpoolWeight(spoolWeightGrams)}`
+            : "carretel vazio"}
+        </span>
+        <span
+          className={cn(
+            "ml-auto text-[12.5px] font-medium",
+            level === "LOW" ? "text-brand-300" : "text-muted-foreground",
+          )}
+        >
+          {SPOOL_LEVEL_LABELS[level]}
+        </span>
+      </div>
+
+      <div className={cn("relative h-5", disabled && "opacity-50")}>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={STEP}
+          value={draft}
+          disabled={disabled}
+          aria-label="Quanto ainda tem no carretel"
+          aria-valuetext={`${Math.round(draft)}%, ${SPOOL_LEVEL_LABELS[level]}`}
+          onChange={(e) => setDraft(Number(e.target.value))}
+          onPointerUp={commit}
+          onKeyUp={commit}
+          onBlur={commit}
+          className="peer absolute inset-0 z-10 w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+        />
+        <div className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 overflow-hidden rounded-full bg-foreground/10">
+          <div
+            className={cn("h-full", fillColor(draft))}
+            style={{ width: `${draft}%` }}
+          />
+        </div>
+        {/* Onde começa o "acabando": abaixo disso entra nos alertas. */}
+        <div
+          aria-hidden="true"
+          className="absolute top-1/2 h-4 w-px -translate-y-1/2 bg-foreground/30"
+          style={{ left: `${SPOOL_LOW_MAX_PERCENT}%` }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand"
+          style={{ left: `${draft}%` }}
+        />
+      </div>
+
+      <div className="relative h-3 text-[11px] tabular-nums text-muted-foreground/70">
+        <span className="absolute left-0">vazio</span>
+        <span
+          className="absolute -translate-x-1/2"
+          style={{ left: `${SPOOL_LOW_MAX_PERCENT}%` }}
+        >
+          {SPOOL_LOW_MAX_PERCENT}%
+        </span>
+        <span className="absolute right-0">cheio</span>
+      </div>
     </div>
   );
 }

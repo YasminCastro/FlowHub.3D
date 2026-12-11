@@ -41,7 +41,7 @@ describe('PrintService', () => {
     };
     printPhoto: { createMany: AsyncMock; delete: AsyncMock };
     printer: { findFirst: AsyncMock };
-    filament: { findMany: AsyncMock };
+    filament: { findMany: AsyncMock; update: AsyncMock };
     extraItem: { findMany: AsyncMock };
     category: { findFirst: AsyncMock; findMany: AsyncMock };
     $transaction: AsyncMock;
@@ -198,7 +198,7 @@ describe('PrintService', () => {
       },
       printPhoto: { createMany: jest.fn(), delete: jest.fn() },
       printer: { findFirst: jest.fn() },
-      filament: { findMany: jest.fn() },
+      filament: { findMany: jest.fn(), update: jest.fn() },
       extraItem: { findMany: jest.fn() },
       category: { findFirst: jest.fn(), findMany: jest.fn() },
       $queryRaw: jest.fn(),
@@ -373,6 +373,64 @@ describe('PrintService', () => {
     beforeEach(() => {
       prisma.printItem.findFirst.mockResolvedValue(itemRow());
       ownsEverything();
+    });
+
+    it('não mexe no carretel sem deductFilament', async () => {
+      await service.addRecord(itemId, userId, record);
+
+      expect(prisma.filament.update).not.toHaveBeenCalled();
+    });
+
+    it('com deductFilament, desconta as gramas da % do carretel', async () => {
+      prisma.filament.findMany
+        .mockResolvedValueOnce([filament])
+        .mockResolvedValueOnce([
+          {
+            id: filamentId,
+            spoolPercent: 60,
+            spoolWeightGrams: 1000,
+            finishedAt: null,
+          },
+        ]);
+
+      await service.addRecord(itemId, userId, {
+        ...record,
+        deductFilament: true,
+      });
+
+      // 27 g de um rolo de 1 kg: 60% vira 57,3%.
+      expect(prisma.filament.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { id: { in: [filamentId] }, userId },
+        }),
+      );
+      expect(dataOf(prisma.filament.update)).toEqual({
+        spoolPercent: 57.3,
+        spoolLevel: 'FULL',
+        finishedAt: null,
+      });
+    });
+
+    it('com deductFilament, o carretel que zera é marcado como acabado', async () => {
+      prisma.filament.findMany
+        .mockResolvedValueOnce([filament])
+        .mockResolvedValueOnce([
+          {
+            id: filamentId,
+            spoolPercent: 2,
+            spoolWeightGrams: 1000,
+            finishedAt: null,
+          },
+        ]);
+
+      await service.addRecord(itemId, userId, {
+        ...record,
+        deductFilament: true,
+      });
+
+      const data = dataOf(prisma.filament.update);
+      expect(data).toMatchObject({ spoolPercent: 0, spoolLevel: 'FINISHED' });
+      expect(data.finishedAt).toBeInstanceOf(Date);
     });
 
     it('lança BadRequestException ao marcar uma falha como padrão', async () => {

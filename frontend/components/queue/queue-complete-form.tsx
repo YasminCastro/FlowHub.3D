@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { DeductFilamentToggle } from "@/components/prints/deduct-filament-toggle";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -140,6 +141,7 @@ export function QueueCompleteForm({ entryId }: { entryId: string }) {
   const [otherReason, setOtherReason] = useState("");
   const [note, setNote] = useState("");
   const [makeDefault, setMakeDefault] = useState(false);
+  const [deductFilament, setDeductFilament] = useState(true);
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const photosRef = useRef(photos);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -331,6 +333,7 @@ export function QueueCompleteForm({ entryId }: { entryId: string }) {
               settings,
             })
           : "Primeira impressão",
+      deductFilament,
     };
     const files = photos.map((photo) => photo.file);
 
@@ -869,6 +872,12 @@ export function QueueCompleteForm({ entryId }: { entryId: string }) {
             </div>
           )}
 
+          <DeductFilamentToggle
+            checked={deductFilament}
+            onCheckedChange={setDeductFilament}
+            usages={recordUsages}
+            filaments={filaments}
+          />
           {!isFailure && target === "item" && (
             <label className="flex items-center gap-2.25 text-[12.5px]">
               <Checkbox
