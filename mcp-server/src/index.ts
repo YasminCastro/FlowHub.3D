@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { createPool } from "./db.ts";
 import * as q from "./queries.ts";
+import { verFoto } from "./photo.ts";
 
 // Atenção: stdout é o canal do protocolo MCP. Logs só em stderr.
 function env(name: string) {
@@ -64,6 +65,21 @@ server.registerTool("resumo_periodo", {
 }, ({ inicio, fim }) => run(() => (inicio > fim
   ? Promise.reject(new Error("inicio depois de fim"))
   : q.resumoPeriodo(ctx, inicio, fim))));
+
+server.registerTool("ver_foto", {
+  description: "Mostra a imagem de uma foto de impressão. Passe uma URL do campo fotos/foto devolvido pelas outras ferramentas (máx. 5 MB).",
+  inputSchema: { foto: z.string().trim().min(1).max(300) },
+  annotations: { ...readOnlyHint, openWorldHint: false },
+}, async ({ foto }) => {
+  try {
+    const r = await verFoto(ctx, foto);
+    if ("data" in r) return { content: [{ type: "image" as const, data: r.data, mimeType: r.mimeType }] };
+    return { isError: true, content: [{ type: "text" as const, text: r.error }] };
+  } catch (e) {
+    console.error(e);
+    return { isError: true, content: [{ type: "text" as const, text: "Erro ao buscar a foto." }] };
+  }
+});
 
 await server.connect(new StdioServerTransport());
 console.error("flowhub-impressoes (somente leitura) pronto.");

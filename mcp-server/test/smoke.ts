@@ -29,7 +29,7 @@ const call = async (name: string, args: Record<string, unknown>) => {
 // 1) Só as 4 ferramentas, todas marcadas como somente leitura.
 const { tools } = await client.listTools();
 const names = tools.map((t) => t.name).sort();
-check("expõe só as 4 ferramentas", names.join() === "buscar_impressoes,detalhes_impressao,listar_impressoes_recentes,resumo_periodo", names.join(", "));
+check("expõe só as 5 ferramentas", names.join() === "buscar_impressoes,detalhes_impressao,listar_impressoes_recentes,resumo_periodo,ver_foto", names.join(", "));
 check("todas com readOnlyHint", tools.every((t) => t.annotations?.readOnlyHint === true));
 
 // 2) Cada ferramenta.
@@ -66,6 +66,27 @@ check("resumo_periodo", !sum.isError && Array.isArray(sum.data.por_categoria), `
 console.log("   top:", all(sum.data?.pecas_mais_impressas?.slice(0, 3)));
 const bad = await call("resumo_periodo", { inicio: "ontem", fim: hoje });
 check("resumo_periodo data inválida → erro", bad.isError);
+
+// ver_foto: acha uma foto real pelas peças mais impressas.
+let fotoUrl: string | undefined;
+for (const p of sum.data?.pecas_mais_impressas ?? []) {
+  const d = await call("detalhes_impressao", { id: p.id });
+  fotoUrl = d.data?.impressoes?.flatMap((i: any) => i.fotos)[0];
+  if (fotoUrl) break;
+}
+if (fotoUrl) {
+  const res: any = await client.callTool({ name: "ver_foto", arguments: { foto: fotoUrl } });
+  const img = res.content[0];
+  const bytes = img.type === "image" ? Buffer.from(img.data, "base64") : Buffer.alloc(0);
+  const magic = bytes.subarray(0, 4).toString("hex");
+  check("ver_foto devolve imagem", !res.isError && img.type === "image" && /^(ffd8ff|89504e47|52494646|47494638)/.test(magic), res.isError ? img.text : `${img.mimeType}, ${Math.round(bytes.length / 1024)} KB`);
+} else {
+  console.log("AVISO nenhuma foto achada nas peças do topo; ver_foto não testada");
+}
+const outro: any = await client.callTool({ name: "ver_foto", arguments: { foto: "https://example.com/x.jpg" } });
+check("ver_foto recusa endereço de fora", outro.isError === true);
+const naoExiste: any = await client.callTool({ name: "ver_foto", arguments: { foto: "00000000-0000-4000-8000-000000000000.jpg" } });
+check("ver_foto recusa foto que não é do banco", naoExiste.isError === true);
 
 // 3) Nada sensível nas respostas.
 // Confere só as CHAVES do JSON (valores como nome de peça podem ter qualquer texto).
